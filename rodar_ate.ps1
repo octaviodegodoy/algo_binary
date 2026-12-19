@@ -10,6 +10,11 @@ $log = Join-Path $PSScriptRoot "logs\bot_$(Get-Date -Format 'yyyyMMdd_HHmmss').l
 $env:PYTHONIOENCODING = 'utf-8'
 $falhas = 0
 
+# Impede a suspensao do Windows so enquanto este script roda (volta ao normal quando ele termina).
+# Nao muda as configuracoes de energia. Se for notebook, deixe na tomada.
+Add-Type -Namespace Win32 -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+[Win32.Power]::SetThreadExecutionState([uint32]'0x80000001') | Out-Null  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED
+
 function Anotar($texto) { cmd /c "echo $(Get-Date -Format s) $texto>> `"$log`"" }
 
 while ((Get-Date) -lt $fim) {

@@ -74,4 +74,4 @@ Start-Process powershell -WindowStyle Minimized -ArgumentList '-NoProfile -Execu
 
 - Log: `logs\bot_*.log` (acompanhar: `Get-Content logs\bot_*.log -Wait -Tail 30`)
 - Parar: feche a janela minimizada do PowerShell, ou `Get-CimInstance Win32_Process -Filter "Name='python.exe'" | ? CommandLine -like '*BOStrategiesBot*' | % { Stop-Process -Id $_.ProcessId }` e depois a janela.
-- O PC não pode entrar em suspensão enquanto o bot roda.
+- O script impede a suspensão do Windows enquanto roda (sem mudar as configurações de energia). Notebook: deixe na tomada.
