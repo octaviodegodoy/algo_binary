@@ -14,6 +14,8 @@ import time
 
 from iqoptionapi.stable_api import IQ_Option
 
+from indicators import VELAS_ICHIMOKU, ichimoku, ichimoku_tendencia
+
 CANDIDATOS = ['EURUSD', 'EURUSD-OTC', 'GBPUSD', 'GBPUSD-OTC']
 
 
@@ -55,6 +57,12 @@ def main():
 
     payout = api.get_digital_payout(par, 15)
     etapa(f'Payout digital {par}', bool(payout), payout)
+
+    velas_m5 = api.get_candles(par, 300, VELAS_ICHIMOKU + 5, time.time())
+    ich = ichimoku(velas_m5)
+    etapa(f'Ichimoku M5 {par}', ich is not None,
+          f"preco {ich['posicao']} da nuvem, tenkan {ich['tenkan']:.5f} / kijun {ich['kijun']:.5f}, "
+          f"tendencia {ichimoku_tendencia(ich)}" if ich else f'{len(velas_m5 or [])} velas (precisa {VELAS_ICHIMOKU})')
 
     if not operar:
         print('\n Teste de leitura concluido. Rode com --trade para testar uma operacao na conta PRACTICE.')

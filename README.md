@@ -13,6 +13,10 @@ levels = 2
 login = login
 password = pwd
 
+# opcional: filtro Ichimoku (S/N) e timeframe das velas em segundos (300 = M5)
+ichimoku = S
+ichimoku_timeframe = 300
+
 ## Instalação (fork lukefeix da IQ Option API)
 
 O pacote `iqoptionapi` do PyPI é de 2016 e não tem `stable_api`. O projeto original
@@ -37,3 +41,14 @@ python smoke_test.py --trade    # faz também 1 operação digital de 1 USD na c
 
 O bot e o teste sempre usam a conta PRACTICE e abortam se ela não puder ser selecionada.
 Nos fins de semana só os pares OTC (ex.: EURUSD-OTC) ficam abertos.
+
+## Filtro Ichimoku
+
+O sinal Donchian + Fractal (M1) só é aceito se o Ichimoku (9/26/52) do timeframe
+`ichimoku_timeframe` (padrão M5) confirmar a mesma direção:
+
+- **call**: preço acima da nuvem e Tenkan > Kijun
+- **put**: preço abaixo da nuvem e Tenkan < Kijun
+- preço dentro da nuvem: sinal descartado
+
+Testes do indicador: `python -m unittest discover -s tests`

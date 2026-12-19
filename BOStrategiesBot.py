@@ -18,6 +18,8 @@ import configparser
 import pandas as pd
 import pickle
 
+from indicators import VELAS_ICHIMOKU, ichimoku, ichimoku_tendencia
+
 
 def is_asset_open(asset, all_opened_assets, mode):
     return all_opened_assets[mode][asset]['open']
@@ -95,7 +97,10 @@ def configure():
     return {'sorosgale': arquivo.get('GERAL', 'sorosgale'),
             'levels': arquivo.get('GERAL', 'levels'),
             'login': arquivo.get('GERAL', 'login'),
-            'password': arquivo.get('GERAL', 'password')}
+            'password': arquivo.get('GERAL', 'password'),
+            # Filtro Ichimoku: S/N e timeframe das velas em segundos (padrao 300 = M5)
+            'ichimoku': arquivo.get('GERAL', 'ichimoku', fallback='S'),
+            'ichimoku_timeframe': int(arquivo.get('GERAL', 'ichimoku_timeframe', fallback='300'))}
 
 
 def get_candles_close(par):
@@ -209,6 +214,23 @@ def donchian_fractal(par, timeframe):
 
         elif fractal == 'abaixo' and round(velas[-2]['min'], 6) <= menor and limite_abaixo:
             return 'call'
+
+
+def sinal(par):
+    """Sinal de entrada: Donchian + Fractal no M1, confirmado pela tendencia do Ichimoku."""
+    direcao = donchian_fractal(par, 60)
+    if direcao is None or config['ichimoku'].upper() != 'S':
+        return direcao
+
+    tf = config['ichimoku_timeframe']
+    velas = API.get_candles(par, tf, VELAS_ICHIMOKU + 5, time.time())
+    ich = ichimoku(velas)
+    tendencia = ichimoku_tendencia(ich)
+    if tendencia != direcao:
+        print('    Sinal', direcao, 'descartado pelo Ichimoku (M' + str(tf // 60) + '):',
+              'preco', ich['posicao'] if ich else 'sem dados', 'da nuvem, tendencia', tendencia)
+        return None
+    return direcao
 
 
 def verifica_direcao(par):
@@ -339,7 +361,7 @@ while True:
         valor_entrada = 4.0  # get_initial_amount(par, amount_by_payout, capital_atual)
 
     entrar = API.get_remaning(expiration)
-    direcao = donchian_fractal(par, 60)
+    direcao = sinal(par)
 
     if datetime.now().minute == 15:
         print('    Operando com par ', par, ' direcao ', direcao, ' valor ', valor_entrada, 'tempo restante ', entrar,
@@ -371,7 +393,7 @@ while True:
 
                     while True:
                         entrar = API.get_remaning(expiration)
-                        direcao = donchian_fractal(par, 60)
+                        direcao = sinal(par)
 
                         # Entrada
                         if data_gale["lucro"] >= data_gale["amount"]:
