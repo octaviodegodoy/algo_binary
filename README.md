@@ -12,7 +12,7 @@ password = pwd
 
 # opcional: gestao anti-martingale
 stake_inicial = 1
-max_vitorias = 0
+max_vitorias = 3
 
 # opcional: filtro Ichimoku (S/N) e timeframe das velas em segundos (300 = M5)
 ichimoku = S
@@ -58,5 +58,5 @@ Testes do indicador: `python -m unittest discover -s tests`
 
 - Começa com `stake_inicial` (padrão 1 USD).
 - Vitória: dobra a próxima entrada. Derrota: volta para `stake_inicial`. Empate: mantém.
-- `max_vitorias = 3`: depois de 3 vitórias seguidas, embolsa o lucro e volta para `stake_inicial`.
-  `max_vitorias = 0` (padrão): continua dobrando enquanto ganhar.
+- `max_vitorias = 3` (padrão): depois de 3 vitórias seguidas, embolsa o lucro e volta para `stake_inicial`.
+  `max_vitorias = 0`: continua dobrando enquanto ganhar.

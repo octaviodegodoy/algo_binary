@@ -102,7 +102,7 @@ def configure():
             # Filtro Ichimoku: S/N e timeframe das velas em segundos (padrao 300 = M5)
             # Anti-martingale: valor inicial e vitorias seguidas antes de voltar ao inicial (0 = sem limite)
             'stake_inicial': float(arquivo.get('GERAL', 'stake_inicial', fallback='1')),
-            'max_vitorias': int(arquivo.get('GERAL', 'max_vitorias', fallback='0')),
+            'max_vitorias': int(arquivo.get('GERAL', 'max_vitorias', fallback='3')),
             'ichimoku': arquivo.get('GERAL', 'ichimoku', fallback='S'),
             'ichimoku_timeframe': int(arquivo.get('GERAL', 'ichimoku_timeframe', fallback='300'))}
 
