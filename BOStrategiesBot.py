@@ -18,7 +18,8 @@ import configparser
 import pandas as pd
 
 from staking import AntiMartingale
-from indicators import VELAS_ICHIMOKU, ichimoku, ichimoku_tendencia
+from indicators import VELAS_ESTRATEGIA, ichimoku_sinal
+from trading import operar_turbo
 
 
 def is_asset_open(asset, all_opened_assets, mode):
@@ -41,26 +42,6 @@ def stop(lucro, gain, loss):
     if lucro >= float(abs(gain)):
         print('Stop Gain Batido!')
         sys.exit()
-
-
-def entradas(par, entrada, direcao, minutos):
-    status, id = API.buy_digital_spot(par, entrada, direcao, minutos) if operacao == 0 else API.buy(entrada, par,
-                                                                                                    direcao, minutos)
-    if not status:
-        return 'error', 0
-
-    while True:
-        pronto, valor = API.check_win_digital_v2(id) if operacao == 0 else API.check_win_v3(id)
-        if operacao == 1:
-            # check_win_v3 devolve ('win'|'loose'|'equal', lucro)
-            return {'win': 'win', 'loose': 'loss'}.get(pronto, 'equal'), valor
-        if pronto and valor is not None:
-            if valor > 0:
-                return 'win', valor
-            if valor < 0:
-                return 'loss', valor
-            return 'equal', 0
-        time.sleep(0.5)
 
 
 def get_payout(par, timeout=15):
@@ -99,12 +80,9 @@ def configure():
 
     return {'login': arquivo.get('GERAL', 'login'),
             'password': arquivo.get('GERAL', 'password'),
-            # Filtro Ichimoku: S/N e timeframe das velas em segundos (padrao 300 = M5)
-            # Anti-martingale: valor inicial e vitorias seguidas antes de voltar ao inicial (0 = sem limite)
-            'stake_inicial': float(arquivo.get('GERAL', 'stake_inicial', fallback='1')),
-            'max_vitorias': int(arquivo.get('GERAL', 'max_vitorias', fallback='3')),
-            'ichimoku': arquivo.get('GERAL', 'ichimoku', fallback='S'),
-            'ichimoku_timeframe': int(arquivo.get('GERAL', 'ichimoku_timeframe', fallback='300'))}
+            # Estrategia Ichimoku + RSI: timeframe das velas (s) e expiracao da opcao turbo (min)
+            'timeframe': int(arquivo.get('GERAL', 'timeframe', fallback='300')),
+            'expiracao': int(arquivo.get('GERAL', 'expiracao', fallback='5'))}
 
 
 def get_candles_close(par):
@@ -221,19 +199,22 @@ def donchian_fractal(par, timeframe):
 
 
 def sinal(par):
-    """Sinal de entrada: Donchian + Fractal no M1, confirmado pela tendencia do Ichimoku."""
-    direcao = donchian_fractal(par, 60)
-    if direcao is None or config['ichimoku'].upper() != 'S':
-        return direcao
-
-    tf = config['ichimoku_timeframe']
-    velas = API.get_candles(par, tf, VELAS_ICHIMOKU + 5, time.time())
-    ich = ichimoku(velas)
-    tendencia = ichimoku_tendencia(ich)
-    if tendencia != direcao:
-        print('    Sinal', direcao, 'descartado pelo Ichimoku (M' + str(tf // 60) + '):',
-              'preco', ich['posicao'] if ich else 'sem dados', 'da nuvem, tendencia', tendencia)
+    """Sinal Ichimoku + RSI(9) nas velas M5 fechadas (regras em indicators.ichimoku_sinal)."""
+    tf = config['timeframe']
+    velas = API.get_candles(par, tf, VELAS_ESTRATEGIA + 1, time.time())
+    if not velas or len(velas) < 2:
+        print('    Sem velas para', par)
         return None
+    fechadas = velas[:-1]  # a ultima vela ainda esta em formacao
+    direcao, det = ichimoku_sinal(fechadas)
+    if 'erro' in det:
+        print('    ', det)
+        return None
+    print('    {} M{} | RSI {:.1f} (ant {:.1f}) | Chikou {} | Senkou A {} B | TK cruz cima {} baixo {} -> {}'.format(
+        par, tf // 60, det['rsi'], det['rsi_anterior'],
+        'acima' if det['chikou'] > det['preco_26_atras'] else 'abaixo',
+        '>' if det['senkou_a'] > det['senkou_b'] else '<',
+        det['cruzou_cima'], det['cruzou_baixo'], direcao))
     return direcao
 
 
@@ -264,7 +245,7 @@ def verifica_direcao(par):
 
 def get_active(actives, operacao):
     open_actives = get_opened_actives_list(actives)
-    modes = ['digital', 'binary']
+    modes = ['digital', 'turbo']
     return open_actives.get(modes[operacao])
 
 
@@ -298,7 +279,7 @@ tipo_mhi = int(1)  # int(input(' Deseja operar a favor da\n  1 - Minoria\n  2 - 
 
 actives = ['EURUSD', 'EURUSD-OTC']
 mode = ['digital', 'binary']
-operacao = 0  # int('\n Deseja operar na\n  0 - Digital\n  1 - Binaria\n  :: '))
+operacao = 1  # 0 - Digital (quebrada no fork atual), 1 - Turbo/Binaria
 
 n_ativos = 1
 alavancagem = 1
@@ -310,29 +291,29 @@ meta_diaria_risco = float(3.0 / 100) * capital_inicial
 stop_loss = 10000  # meta_diaria_risco  # float(input(' Indique o valor de Stop Loss: '))
 stop_gain = 10000  # meta_diaria_ganho  # float(input(' Indique o valor de Stop Gain: '))
 
-expiration = 1
+expiration = config['expiracao']
 
 stake = AntiMartingale(config['stake_inicial'], config['max_vitorias'])
 lucro = 0
-ultimo_minuto = None
+ultima_vela = None
+tf = config['timeframe']
 
-print(' Stake inicial', stake.inicial, '| max vitorias seguidas',
-      stake.max_vitorias or 'sem limite', '| Ichimoku', config['ichimoku'])
+print(' Stake inicial', stake.inicial, '| max vitorias seguidas', stake.max_vitorias or 'sem limite',
+      '| velas M' + str(tf // 60), '| expiracao', expiration, 'min')
 
 while True:
-    entrar = API.get_remaning(expiration)
-    minuto = datetime.now().replace(second=0, microsecond=0)
+    agora = time.time()
+    vela = int(agora // tf)
 
-    # Uma analise por vela, entrando com 30 a 60 s antes da expiracao
-    if not (30 < entrar < 60) or minuto == ultimo_minuto:
+    # Uma analise por vela, logo depois que ela fecha (2 a 20 s depois da abertura da proxima)
+    if vela == ultima_vela or not (2 <= agora % tf <= 20):
         time.sleep(1)
         continue
-    ultimo_minuto = minuto
+    ultima_vela = vela
 
     par = get_active(actives, operacao)
     if not par:
-        print('    Nenhum ativo aberto em', actives)
-        time.sleep(30)
+        print('    Nenhum ativo turbo aberto em', actives)
         continue
 
     direcao = sinal(par)
@@ -345,13 +326,14 @@ while True:
 
     valor_entrada = stake.valor
     print('    Entrando', direcao, par, 'valor', valor_entrada, '| sequencia de vitorias', stake.sequencia)
-    resultado, valor = entradas(par, valor_entrada, direcao, expiration)
+    r = operar_turbo(API, par, valor_entrada, direcao, expiration)
 
-    if resultado == 'error':
-        print('    Erro na operacao', par, valor_entrada)
+    if r['resultado'] == 'error':
+        print('    Erro na operacao', par, valor_entrada, r['ordem'])
         continue
 
-    proximo = stake.registrar(resultado)
-    lucro = round(lucro + valor, 2)
-    print('    Resultado', resultado, round(valor, 2), '| lucro', lucro, '| proxima entrada', proximo)
+    proximo = stake.registrar(r['resultado'])
+    lucro = round(lucro + r['lucro'], 2)
+    print('    Resultado', r['resultado'], round(r['lucro'], 2), '(estimado pelo saldo)' if r['estimado'] else '',
+          '| lucro', lucro, '| proxima entrada', proximo)
     stop(lucro, stop_gain, stop_loss)

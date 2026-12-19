@@ -14,9 +14,9 @@ password = pwd
 stake_inicial = 1
 max_vitorias = 3
 
-# opcional: filtro Ichimoku (S/N) e timeframe das velas em segundos (300 = M5)
-ichimoku = S
-ichimoku_timeframe = 300
+# opcional: velas da estrategia em segundos (300 = M5) e expiracao turbo em minutos
+timeframe = 300
+expiracao = 5
 
 ## Instalação (fork lukefeix da IQ Option API)
 
@@ -43,16 +43,21 @@ python smoke_test.py --trade    # faz também 1 operação digital de 1 USD na c
 O bot e o teste sempre usam a conta PRACTICE e abortam se ela não puder ser selecionada.
 Nos fins de semana só os pares OTC (ex.: EURUSD-OTC) ficam abertos.
 
-## Filtro Ichimoku
+## Estratégia Ichimoku + RSI (M5, turbo)
 
-O sinal Donchian + Fractal (M1) só é aceito se o Ichimoku (9/26/52) do timeframe
-`ichimoku_timeframe` (padrão M5) confirmar a mesma direção:
+Analisa cada vela M5 assim que ela fecha. **CALL** quando todas valem:
 
-- **call**: preço acima da nuvem e Tenkan > Kijun
-- **put**: preço abaixo da nuvem e Tenkan < Kijun
-- preço dentro da nuvem: sinal descartado
+- RSI(9) subindo (maior que na vela anterior) e acima de 50
+- Chikou acima do preço: fechamento atual > fechamento de 26 velas atrás
+- Senkou Span A acima da Senkou Span B (nuvem projetada de alta)
+- Tenkan cruzou a Kijun para cima nas últimas 3 velas e continua acima
 
-Testes do indicador: `python -m unittest discover -s tests`
+**PUT**: o espelho exato. Entra com opção turbo de 5 minutos.
+
+As digitais estão quebradas no fork atual (`buy_digital_spot` trava, `v2` dá "invalid instrument"),
+por isso o bot usa turbo/binária (`operacao = 1`). Toda espera tem timeout.
+
+Testes: `python -m unittest discover -s tests`
 
 ## Gestão de banca (anti-martingale)
 
