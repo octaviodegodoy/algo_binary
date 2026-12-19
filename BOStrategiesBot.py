@@ -210,7 +210,7 @@ def sinal(par):
     if 'erro' in det:
         print('    ', det)
         return None
-    print('    {} M{} | RSI {:.1f} (ant {:.1f}) | Chikou {} | Senkou A {} B | TK cruz cima {} baixo {} -> {}'.format(
+    print('   ', datetime.now().strftime('%Y-%m-%d %H:%M:%S'), '{} M{} | RSI {:.1f} (ant {:.1f}) | Chikou {} | Senkou A {} B | TK cruz cima {} baixo {} -> {}'.format(
         par, tf // 60, det['rsi'], det['rsi_anterior'],
         'acima' if det['chikou'] > det['preco_26_atras'] else 'abaixo',
         '>' if det['senkou_a'] > det['senkou_b'] else '<',
@@ -301,7 +301,35 @@ tf = config['timeframe']
 print(' Stake inicial', stake.inicial, '| max vitorias seguidas', stake.max_vitorias or 'sem limite',
       '| velas M' + str(tf // 60), '| expiracao', expiration, 'min')
 
+# --ate "AAAA-MM-DD HH:MM" (hora local): o bot encerra sozinho nesse horario
+parar_em = None
+if '--ate' in sys.argv:
+    parar_em = datetime.strptime(sys.argv[sys.argv.index('--ate') + 1], '%Y-%m-%d %H:%M')
+    print(' Rodando ate', parar_em)
+
+
+def garantir_conexao():
+    """Reconecta se a conexao caiu e confirma a conta PRACTICE."""
+    if API.check_connect():
+        return True
+    print(datetime.now(), ' Conexao perdida, reconectando...')
+    ok, motivo = API.connect()
+    if not ok:
+        print('    Falha ao reconectar:', motivo)
+        return False
+    API.change_balance('PRACTICE')
+    if API.get_balance_mode() != 'PRACTICE':
+        print(' Nao foi possivel selecionar a conta PRACTICE apos reconectar, abortando.')
+        sys.exit()
+    print('    Reconectado.')
+    return True
+
+
 while True:
+    if parar_em and datetime.now() >= parar_em:
+        print(datetime.now(), ' Horario final atingido. Lucro da sessao:', lucro)
+        sys.exit()
+
     agora = time.time()
     vela = int(agora // tf)
 
@@ -310,6 +338,10 @@ while True:
         time.sleep(1)
         continue
     ultima_vela = vela
+
+    if not garantir_conexao():
+        time.sleep(30)
+        continue
 
     par = get_active(actives, operacao)
     if not par:

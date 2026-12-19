@@ -131,3 +131,4 @@ dmypy.json
 # Local credentials and bot state
 config.txt
 *.pickle
+logs/
