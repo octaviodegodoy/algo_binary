@@ -70,9 +70,6 @@ def get_payout(par, timeout=15):
     return round(int(d) / 100, 2)
 
 
-payout = get_payout
-
-
 def get_balance():
     return API.get_balance()
 
