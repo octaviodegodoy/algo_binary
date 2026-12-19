@@ -7,11 +7,12 @@ com o nome de config.txt
 [GERAL]
 active = EURUSD
 
-sorosgale = S
-levels = 2
-
 login = login
 password = pwd
+
+# opcional: gestao anti-martingale
+stake_inicial = 1
+max_vitorias = 0
 
 # opcional: filtro Ichimoku (S/N) e timeframe das velas em segundos (300 = M5)
 ichimoku = S
@@ -52,3 +53,10 @@ O sinal Donchian + Fractal (M1) só é aceito se o Ichimoku (9/26/52) do timefra
 - preço dentro da nuvem: sinal descartado
 
 Testes do indicador: `python -m unittest discover -s tests`
+
+## Gestão de banca (anti-martingale)
+
+- Começa com `stake_inicial` (padrão 1 USD).
+- Vitória: dobra a próxima entrada. Derrota: volta para `stake_inicial`. Empate: mantém.
+- `max_vitorias = 3`: depois de 3 vitórias seguidas, embolsa o lucro e volta para `stake_inicial`.
+  `max_vitorias = 0` (padrão): continua dobrando enquanto ganhar.

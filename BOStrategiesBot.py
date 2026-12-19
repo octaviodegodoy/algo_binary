@@ -16,8 +16,8 @@ import time
 import sys
 import configparser
 import pandas as pd
-import pickle
 
+from staking import AntiMartingale
 from indicators import VELAS_ICHIMOKU, ichimoku, ichimoku_tendencia
 
 
@@ -46,18 +46,21 @@ def stop(lucro, gain, loss):
 def entradas(par, entrada, direcao, minutos):
     status, id = API.buy_digital_spot(par, entrada, direcao, minutos) if operacao == 0 else API.buy(entrada, par,
                                                                                                     direcao, minutos)
-
-    if status:
-        while True:
-            resultado, valor = API.check_win_digital_v2(id) if operacao == 0 else API.check_win_v3(id)
-
-            if resultado and valor:
-                if valor > 0:
-                    return 'win', valor
-                elif valor < 0:
-                    return 'loss', 0
-    else:
+    if not status:
         return 'error', 0
+
+    while True:
+        pronto, valor = API.check_win_digital_v2(id) if operacao == 0 else API.check_win_v3(id)
+        if operacao == 1:
+            # check_win_v3 devolve ('win'|'loose'|'equal', lucro)
+            return {'win': 'win', 'loose': 'loss'}.get(pronto, 'equal'), valor
+        if pronto and valor is not None:
+            if valor > 0:
+                return 'win', valor
+            if valor < 0:
+                return 'loss', valor
+            return 'equal', 0
+        time.sleep(0.5)
 
 
 def get_payout(par, timeout=15):
@@ -94,11 +97,12 @@ def configure():
     arquivo = configparser.RawConfigParser()
     arquivo.read('config.txt')
 
-    return {'sorosgale': arquivo.get('GERAL', 'sorosgale'),
-            'levels': arquivo.get('GERAL', 'levels'),
-            'login': arquivo.get('GERAL', 'login'),
+    return {'login': arquivo.get('GERAL', 'login'),
             'password': arquivo.get('GERAL', 'password'),
             # Filtro Ichimoku: S/N e timeframe das velas em segundos (padrao 300 = M5)
+            # Anti-martingale: valor inicial e vitorias seguidas antes de voltar ao inicial (0 = sem limite)
+            'stake_inicial': float(arquivo.get('GERAL', 'stake_inicial', fallback='1')),
+            'max_vitorias': int(arquivo.get('GERAL', 'max_vitorias', fallback='0')),
             'ichimoku': arquivo.get('GERAL', 'ichimoku', fallback='S'),
             'ichimoku_timeframe': int(arquivo.get('GERAL', 'ichimoku_timeframe', fallback='300'))}
 
@@ -264,46 +268,6 @@ def get_active(actives, operacao):
     return open_actives.get(modes[operacao])
 
 
-def save_gale(gale_level_0, gale_level_1, loop, lucro, amount):
-    file = open("gales_data.pickle", "wb")
-
-    my_dict = {"gale_level_0": gale_level_0,
-               "gale_level_1": gale_level_1,
-               "loop": loop,
-               "lucro": lucro,
-               "amount": amount}
-
-    # serializing dictionary
-    pickle.dump(my_dict, file)
-
-    # closing the file
-    file.close()
-
-
-def get_gale():
-    # reading the data from the file
-    with open('gales_data.pickle', 'rb') as handle:
-        data = handle.read()
-
-    return pickle.loads(data)
-
-
-def reset_gale():
-    file = open("gales_data.pickle", "wb")
-
-    my_dict = {"gale_level_0": 0,
-               "gale_level_1": 0,
-               "loop": False,
-               "lucro": 0,
-               "amount": 4.00}
-
-    # serializing dictionary
-    pickle.dump(my_dict, file)
-
-    # closing the file
-    file.close()
-
-
 print('''
 	     Simples MHI BOT
 	  youtube.com/c/IQCoding
@@ -348,91 +312,46 @@ stop_gain = 10000  # meta_diaria_ganho  # float(input(' Indique o valor de Stop 
 
 expiration = 1
 
-ema_window = 100
+stake = AntiMartingale(config['stake_inicial'], config['max_vitorias'])
+lucro = 0
+ultimo_minuto = None
+
+print(' Stake inicial', stake.inicial, '| max vitorias seguidas',
+      stake.max_vitorias or 'sem limite', '| Ichimoku', config['ichimoku'])
 
 while True:
-
-    capital_atual = capital_por_ativo(n_ativos, alavancagem)
-    par = get_active(actives, operacao)
-    data_gale = get_gale()
-    in_loop = 0 < int(data_gale["gale_level_0"]) < int(config['levels'])
-
-    if par:
-        valor_entrada = 4.0  # get_initial_amount(par, amount_by_payout, capital_atual)
-
     entrar = API.get_remaning(expiration)
+    minuto = datetime.now().replace(second=0, microsecond=0)
+
+    # Uma analise por vela, entrando com 30 a 60 s antes da expiracao
+    if not (30 < entrar < 60) or minuto == ultimo_minuto:
+        time.sleep(1)
+        continue
+    ultimo_minuto = minuto
+
+    par = get_active(actives, operacao)
+    if not par:
+        print('    Nenhum ativo aberto em', actives)
+        time.sleep(30)
+        continue
+
     direcao = sinal(par)
+    if not direcao:
+        continue
 
-    if datetime.now().minute == 15:
-        print('    Operando com par ', par, ' direcao ', direcao, ' valor ', valor_entrada, 'tempo restante ', entrar,
-              '\n')
-    direcao = 'call'
-    if direcao:
-        # if 30 < entrar < 60 and direcao:
+    if API.get_balance_mode() != 'PRACTICE':
+        print(' Conta mudou de PRACTICE, abortando.')
+        sys.exit()
 
-        print('    Entrando com :', direcao, ' ativo ', par, ' valor ', valor_entrada)
+    valor_entrada = stake.valor
+    print('    Entrando', direcao, par, 'valor', valor_entrada, '| sequencia de vitorias', stake.sequencia)
+    resultado, valor = entradas(par, valor_entrada, direcao, expiration)
 
-        # resultado, valor = entradas(par, valor_entrada, direcao, expiration)
+    if resultado == 'error':
+        print('    Erro na operacao', par, valor_entrada)
+        continue
 
-        resultado = 'loss'
-        valor = 0
-
-        if data_gale['loop'] or (resultado == 'loss'):  # SorosGale
-
-            lucro = 0
-            perda_dia = valor_entrada
-
-            # Nivel
-            for i in range(int(config['levels']) - (data_gale['gale_level_0'] + 1)):
-                data_gale['gale_level_1'] = 0
-
-                # Mao
-                for i2 in range(2 - (data_gale["gale_level_1"] + 1)):
-
-                    stop(perda_dia, meta_diaria_ganho, meta_diaria_risco)
-
-                    while True:
-                        entrar = API.get_remaning(expiration)
-                        direcao = sinal(par)
-
-                        # Entrada
-                        if data_gale["lucro"] >= data_gale["amount"]:
-                            reset_gale()
-                            break
-
-                        direcao = 'call'
-                        if direcao:
-                            # if 30 < entrar < 60 and direcao:
-
-                            print('    SOROSGALE NIVEL ' + str(i + 1) + ' | MAO ' + str(i2 + 1) + ' | \n', end=' ')
-
-                            # resultado, lucro = entradas(par, data_gale['amount'] / 2 + data_gale["lucro"], direcao, expiration)
-                            resultado = 'loss'
-                            valor = 0
-
-                            if resultado:
-                                print(resultado, '/', lucro, ' ', data_gale['amount'], '\n')
-                                if resultado == 'win':
-                                    data_gale["lucro"] += lucro
-                                    save_gale((data_gale['gale_level_0'] + 1) % int(config['levels']),
-                                              (data_gale['gale_level_1'] + 1) % 2,
-                                              True, data_gale["lucro"], data_gale['amount'])
-                                    data_gale = get_gale()
-                                    if data_gale['gale_level_0'] + 1 > int(config['levels']):
-                                        reset_gale()
-                                elif resultado == 'loss':
-                                    data_gale["lucro"] = 0
-                                    perda_dia += perda_dia / 2
-                                    data_gale['amount'] += data_gale['amount'] / 2
-                                    save_gale((data_gale['gale_level_0'] + 1) % int(config['levels']),
-                                              (data_gale['gale_level_1'] + 1) % 2,
-                                              True, data_gale["lucro"], data_gale['amount'])
-                                    data_gale = get_gale()
-                                    if data_gale['gale_level_0'] + 1 == int(config['levels']):
-                                        reset_gale()
-                                    # time.sleep(0.3 * 60)
-                                    break
-                    break
-        elif resultado == 'error':
-            print('    Erro na operacao ', valor_entrada, ' resultado ', resultado)
-    time.sleep(0.3 * 60)
+    proximo = stake.registrar(resultado)
+    lucro = round(lucro + valor, 2)
+    print('    Resultado', resultado, round(valor, 2), '| lucro', lucro, '| proxima entrada', proximo)
+    stop(lucro, stop_gain, stop_loss)
