@@ -14,9 +14,9 @@ from iqoptionapi.stable_api import IQ_Option
 from datetime import datetime
 import time
 import sys
-import configparser
 import pandas as pd
 
+from configuracao import carregar
 from staking import AntiMartingale
 from indicators import VELAS_ESTRATEGIA, ichimoku_sinal
 from trading import operar_turbo
@@ -72,17 +72,6 @@ def get_initial_amount(ativo, valor_por_payout, capital):
     capital = round(capital, 2)
     entrada = round(initial_percent * capital, 2)
     return entrada
-
-
-def configure():
-    arquivo = configparser.RawConfigParser()
-    arquivo.read('config.txt')
-
-    return {'login': arquivo.get('GERAL', 'login'),
-            'password': arquivo.get('GERAL', 'password'),
-            # Estrategia Ichimoku + RSI: timeframe das velas (s) e expiracao da opcao turbo (min)
-            'timeframe': int(arquivo.get('GERAL', 'timeframe', fallback='300')),
-            'expiracao': int(arquivo.get('GERAL', 'expiracao', fallback='5'))}
 
 
 def get_candles_close(par):
@@ -255,7 +244,7 @@ print('''
  ------------------------------------
 ''')
 
-config = configure()
+config = carregar('config.txt')
 
 email = config['login']
 pwd = config['password']

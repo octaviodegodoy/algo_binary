@@ -65,3 +65,13 @@ Testes: `python -m unittest discover -s tests`
 - Vitória: dobra a próxima entrada. Derrota: volta para `stake_inicial`. Empate: mantém.
 - `max_vitorias = 3` (padrão): depois de 3 vitórias seguidas, embolsa o lucro e volta para `stake_inicial`.
   `max_vitorias = 0`: continua dobrando enquanto ganhar.
+
+## Rodar até um horário (conta PRACTICE)
+
+```
+Start-Process powershell -WindowStyle Minimized -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File "C:\Users\degod\Dev\algo_binary\rodar_ate.ps1" -Ate "2026-12-21 09:00"'
+```
+
+- Log: `logs\bot_*.log` (acompanhar: `Get-Content logs\bot_*.log -Wait -Tail 30`)
+- Parar: feche a janela minimizada do PowerShell, ou `Get-CimInstance Win32_Process -Filter "Name='python.exe'" | ? CommandLine -like '*BOStrategiesBot*' | % { Stop-Process -Id $_.ProcessId }` e depois a janela.
+- O PC não pode entrar em suspensão enquanto o bot roda.
