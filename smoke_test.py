@@ -53,16 +53,7 @@ def main():
     velas = api.get_candles(par, 60, 6, time.time())
     etapa(f'get_candles {par}', bool(velas), f'{len(velas or [])} velas, ultimo close {velas[-1]["close"] if velas else "-"}')
 
-    api.subscribe_strike_list(par, 1)
-    payout = False
-    inicio = time.time()
-    while not payout and time.time() - inicio < 15:
-        try:
-            payout = api.get_digital_current_profit(par, 1)
-        except KeyError:
-            pass  # cotacoes ainda nao chegaram
-        time.sleep(1)
-    api.unsubscribe_strike_list(par, 1)
+    payout = api.get_digital_payout(par, 15)
     etapa(f'Payout digital {par}', bool(payout), payout)
 
     if not operar:

@@ -58,30 +58,19 @@ def entradas(par, entrada, direcao, minutos):
         return 'error', 0
 
 
-def payout(par):
-    API.subscribe_strike_list(par, 1)
-    while True:
-        d = API.get_digital_current_profit(par, 1)
-        if d != False:
-            d = round(int(d) / 100, 2)
-            break
-        time.sleep(1)
-    API.unsubscribe_strike_list(par, 1)
+def get_payout(par, timeout=15):
+    # O fork lukefeix nao entrega mais as cotacoes do strike list
+    # (get_digital_current_profit), entao usa get_digital_payout.
+    # A pausa evita ler um valor atrasado de outro ativo.
+    time.sleep(1)
+    d = API.get_digital_payout(par, timeout)
+    if not d:
+        print(' Payout digital indisponivel para', par)
+        return 0
+    return round(int(d) / 100, 2)
 
-    return d
 
-
-def get_payout(par):
-    API.subscribe_strike_list(par, 1)
-    while True:
-        d = API.get_digital_current_profit(par, 1)
-        if d:
-            d = round(int(d) / 100, 2)
-            break
-        time.sleep(1)
-    API.unsubscribe_strike_list(par, 1)
-
-    return d
+payout = get_payout
 
 
 def get_balance():
