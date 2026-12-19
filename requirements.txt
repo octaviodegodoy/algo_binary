@@ -1,0 +1,5 @@
+# IQ Option API: community fork by lukefeix, pinned to a reviewed commit (2026-10-27).
+# The PyPI package "iqoptionapi" is a 2016 release without stable_api, so don't use it.
+iqoptionapi @ https://github.com/lukefeix/iqoptionapi/archive/b8d8b493bc1eb014be583f455a2dd21f8376c976.zip
+websocket-client>=1.9.2,<2
+pandas

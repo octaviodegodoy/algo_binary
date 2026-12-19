@@ -307,16 +307,19 @@ config = configure()
 email = config['login']
 pwd = config['password']
 
-# REAL / PRACTICE
 API = IQ_Option(email, pwd)
-API.connect()
-API.change_balance('PRACTICE')  # PRACTICE / REAL
+conectado, motivo = API.connect()
 
-if API.check_connect():
+if conectado and API.check_connect():
     print(' Conectado com sucesso!')
 else:
-    print(' Erro ao conectar')
-    # input('\n\n Aperte enter para sair')
+    print(' Erro ao conectar:', motivo)
+    sys.exit()
+
+# Sempre opera na conta de treinamento (PRACTICE). Aborta se a troca falhar.
+API.change_balance('PRACTICE')
+if API.get_balance_mode() != 'PRACTICE':
+    print(' Nao foi possivel selecionar a conta PRACTICE, abortando.')
     sys.exit()
 
 tipo_mhi = int(1)  # int(input(' Deseja operar a favor da\n  1 - Minoria\n  2 - Maioria\n  :: '))
